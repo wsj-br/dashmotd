@@ -82,6 +82,10 @@ If a collected section is empty:
    # or
    sudo /opt/dashmotd/bin/dashmotd-collect
    ```
+   Package counts are reused for the current hour and the public IP for the current day. To re-query those as well:
+   ```bash
+   sudo /opt/dashmotd/bin/dashmotd-collect --force
+   ```
 
 ## Why is the dashboard rendered twice or not displaying in tmux / subshells?
 

@@ -542,6 +542,113 @@ else
     fail "network_info does not force both IP families for public IP lookup"
 fi
 
+# --force re-queries package status and the public IP even when those
+# inner caches are still inside their hour/day window. Stubs stand in for
+# apt and curl so the test does not touch the network or the package db.
+section "dashmotd-collect --force"
+help_out="$("$ROOT/bin/dashmotd-collect" --help 2>&1 || true)"
+if grep -Fq -- '--force' <<<"$help_out"; then
+    pass "dashmotd-collect --help documents --force"
+else
+    fail "dashmotd-collect --help does not document --force"
+fi
+set +e
+"$ROOT/bin/dashmotd-collect" --not-an-option >/dev/null 2>&1
+unknown_rc=$?
+set -e
+if (( unknown_rc != 0 )); then
+    pass "dashmotd-collect rejects an unknown option"
+else
+    fail "dashmotd-collect accepted an unknown option"
+fi
+
+force_cache="$TEST_CACHE/force-collect"
+force_bin="$TEST_CACHE/force-bin"
+mkdir -p "$force_cache" "$force_bin"
+curl_mark="$TEST_CACHE/force-curl.log"
+apt_mark="$TEST_CACHE/force-apt.log"
+: >"$curl_mark"
+: >"$apt_mark"
+cat > "$force_bin/curl" <<EOF
+#!/bin/sh
+printf '%s\\n' "\$*" >> "$curl_mark"
+printf '%s\\n' '198.51.100.7'
+EOF
+cat > "$force_bin/apt-get" <<EOF
+#!/bin/sh
+printf 'apt-get %s\\n' "\$*" >> "$apt_mark"
+exit 0
+EOF
+cat > "$force_bin/apt" <<EOF
+#!/bin/sh
+printf 'apt %s\\n' "\$*" >> "$apt_mark"
+printf '%s\\n' 'bash/noble 5.2 amd64 [upgradable from: 5.1]'
+exit 0
+EOF
+chmod +x "$force_bin/curl" "$force_bin/apt-get" "$force_bin/apt"
+
+cache_hours="${PKG_CACHE_HOURS:-1}"
+pkg_bucket="$(date +%Y%m%d%H)"
+if (( cache_hours > 1 )); then
+    pkg_hour="$(date +%H)"
+    pkg_hour=$(( 10#$pkg_hour / cache_hours * cache_hours ))
+    pkg_bucket="$(date +%Y%m%d)$(printf '%02d' "$pkg_hour")"
+fi
+today_stamp="$(date +%Y%m%d)"
+{
+    printf 'last_update=%s\n' "$today_stamp"
+    printf 'public_ip=%s\n' '203.0.113.9'
+    printf 'private_ip=%s\n' '10.0.0.1'
+} > "$force_cache/network"
+{
+    printf 'last_update=%s\n' "$pkg_bucket"
+    printf 'cached_mgr=%s\n' 'apt'
+    printf 't_pkgs=%s\n' '7'
+    printf 's_pkgs=%s\n' '0'
+} > "$force_cache/packages"
+
+force_path="$force_bin:$PATH"
+set +e
+PATH="$force_path" DASHMOTD_CACHE="$force_cache" \
+    "$ROOT/bin/dashmotd-collect" >"$TEST_CACHE/force-plain.out" 2>"$TEST_CACHE/force-plain.err"
+plain_rc=$?
+set -e
+plain_net="$(sed 's/\x1b\[[0-9;]*m//g' "$force_cache/sections/network" 2>/dev/null || true)"
+plain_pkg="$(sed 's/\x1b\[[0-9;]*m//g' "$force_cache/sections/packages" 2>/dev/null || true)"
+if [[ "$plain_rc" -eq 0 ]] \
+    && [[ ! -s "$curl_mark" ]] \
+    && [[ ! -s "$apt_mark" ]] \
+    && grep -Fq '203.0.113.9' <<<"$plain_net" \
+    && grep -Fq '7 available' <<<"$plain_pkg"
+then
+    pass "collect without --force reuses fresh public IP and package caches"
+else
+    fail "collect without --force re-queried or dropped cached data (rc=$plain_rc)"
+fi
+
+: >"$curl_mark"
+: >"$apt_mark"
+set +e
+PATH="$force_path" DASHMOTD_CACHE="$force_cache" \
+    "$ROOT/bin/dashmotd-collect" --force >"$TEST_CACHE/force-run.out" 2>"$TEST_CACHE/force-run.err"
+force_rc=$?
+set -e
+forced_net="$(sed 's/\x1b\[[0-9;]*m//g' "$force_cache/sections/network" 2>/dev/null || true)"
+forced_pkg="$(sed 's/\x1b\[[0-9;]*m//g' "$force_cache/sections/packages" 2>/dev/null || true)"
+if [[ "$force_rc" -eq 0 ]] \
+    && grep -q ' -6 ' "$curl_mark" \
+    && grep -q ' -4 ' "$curl_mark" \
+    && grep -q 'apt-get' "$apt_mark" \
+    && grep -Fq '198.51.100.7' <<<"$forced_net" \
+    && grep -Fq '1 available' <<<"$forced_pkg" \
+    && grep -Fq 'public_ip=198.51.100.7' "$force_cache/network" \
+    && grep -Fq 't_pkgs=1' "$force_cache/packages"
+then
+    pass "dashmotd-collect --force re-queries public IP and package status"
+else
+    fail "dashmotd-collect --force did not re-query (rc=$force_rc curl=$(tr '\n' ' ' <"$curl_mark") apt=$(tr '\n' ' ' <"$apt_mark"))"
+fi
+
 # Task count is an integer (ps --no-headers)
 section "system info task count"
 sys_out="$TEST_CACHE/sysinfo.out"

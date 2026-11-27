@@ -2,13 +2,48 @@
 # Collect slow / privilege-sensitive section data into cache/sections/.
 # Invoked by the hourly timer — never at login.
 #
+#   dashmotd-collect           refresh collected sections (honor inner caches)
+#   dashmotd-collect --force   also re-query package status and the public IP
+#
 # Copyright (c) 2026 Waldemar Scudeller Junior.  Licensed under MIT License
 
 set -euo pipefail
 
+usage() {
+    cat <<'EOF'
+Usage: dashmotd-collect [options]
+
+Collect cached dashboard sections into the cache directory.
+Package status is reused within the current hour, and the public IP within
+the current day, unless --force is given.
+
+Options:
+  -f, --force    Re-query package status and the public IP
+  -h, --help     Show this help
+EOF
+}
+
+FORCE=0
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -f|--force) FORCE=1 ;;
+        -h|--help) usage; exit 0 ;;
+        *)
+            printf 'dashmotd-collect: unknown option: %s\n' "$1" >&2
+            exit 1
+            ;;
+    esac
+    shift
+done
+
 # pam/timer may run with an empty locale; keep UTF-8 for cached section text.
 export LANG="${LANG:-C.UTF-8}"
 export LC_ALL="${LC_ALL:-C.UTF-8}"
+
+if (( FORCE )); then
+    # Section scripts (packages, network) skip their own caches when this is set.
+    export DASHMOTD_COLLECT_FORCE=1
+fi
 
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 export DASHMOTD_ROOT="$ROOT"

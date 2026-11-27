@@ -36,7 +36,8 @@ POWERON_WARN=3     # years
 LOADCYCLE_WARN=10  # thousands of cycles
 
 # --- network ----------------------------------------------------------------
-# Public IP lookup (cached once per day by root via dashmotd-collect).
+# Public IP lookup (cached once per day by root via dashmotd-collect;
+# dashmotd-collect --force queries it again).
 # Queried twice with explicit IP family (-6 and -4) so dual-stack hosts always
 # show "v6 / v4". Without forcing the family, Happy Eyeballs can prefer a
 # different stack for root vs a regular user and hide one address.
@@ -54,6 +55,7 @@ DISK_FILTER="mmcblk|loop|sr"
 
 # --- packages ---------------------------------------------------------------
 # Refresh package-upgradable cache at most once per this many hours
+# (dashmotd-collect --force ignores this window)
 PKG_CACHE_HOURS=1
 # Package manager: auto | apt | dnf | yum | pacman | zypper
 PKG_MANAGER=auto

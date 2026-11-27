@@ -98,7 +98,10 @@ count_zypper() {
         | awk -F'|' '/^v/ {c++} END{print c+0}' || echo 0)"
 }
 
-if [[ "${last_update:-}" != "$bucket" || "${cached_mgr:-}" != "$pkg_mgr" ]]; then
+# DASHMOTD_COLLECT_FORCE=1 (dashmotd-collect --force) ignores the hour bucket.
+if [[ -n "${DASHMOTD_COLLECT_FORCE:-}" \
+    || "${last_update:-}" != "$bucket" \
+    || "${cached_mgr:-}" != "$pkg_mgr" ]]; then
     case "$pkg_mgr" in
         apt)    count_apt ;;
         dnf)    count_dnf ;;

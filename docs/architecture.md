@@ -22,7 +22,9 @@ Render (every login / interactive shell):
   `dashmotd-collect` as root. It gathers only non-live LAYOUT cells (network,
   disks, packages, lastupdate) into `cache/sections/` and stamps
   `cache/last_update`. Live keys are skipped. Slow lookups (public IP,
-  packages) may also keep their own files under `cache/`.
+  packages) may also keep their own files under `cache/` (public IP for the
+  current day, package counts for the current hour). `dashmotd-collect --force`
+  bypasses those inner caches and queries them again.
 - **Render path** (every display): the system-wide bashrc hook
   (`/etc/bash.bashrc` or `/etc/bashrc`) calls `dashmotd-render`. Login shells
   set `DASHMOTD_LOGIN=1` so the backed-up static `/etc/motd` text is printed

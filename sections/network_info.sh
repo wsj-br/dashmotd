@@ -96,7 +96,8 @@ last_update="$(dashmotd_cache_get "$cache_file" last_update 2>/dev/null || true)
 public_ip="$(dashmotd_cache_get "$cache_file" public_ip 2>/dev/null || true)"
 private_ip="$(collect_private_ips)"
 
-if [[ "$last_update" != "$today" ]]; then
+# DASHMOTD_COLLECT_FORCE=1 (dashmotd-collect --force) ignores the daily cache.
+if [[ -n "${DASHMOTD_COLLECT_FORCE:-}" || "$last_update" != "$today" ]]; then
     # Collect runs as root (systemd); Happy Eyeballs preference differs by uid
     # (root often gets IPv6 from api64, a regular user often gets IPv4). Always
     # force both families against the same URL so dual-stack hosts show

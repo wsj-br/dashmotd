@@ -72,12 +72,18 @@ Preview the dashboard:
 /opt/dashmotd/bin/dashmotd-render
 ```
 
-Force a refresh of collected (cached) data, then preview again:
+Refresh collected sections (package counts and the public IP stay cached until their window expires):
 
 ```bash
 sudo systemctl start dashmotd.service
 # or
 sudo /opt/dashmotd/bin/dashmotd-collect
+```
+
+Re-query everything, including package status and the public IP:
+
+```bash
+sudo /opt/dashmotd/bin/dashmotd-collect --force
 ```
 
 ## Dashboard sections
