@@ -80,13 +80,25 @@ is kept and `config.new` is written. Force a choice with
 `update.sh --force-new-config`, `DASHMOTD_CONFIG_ACTION=keep`, or
 `DASHMOTD_CONFIG_ACTION=replace`.
 
+During update (and install over an existing config), if the site config still
+references a section script that was removed from the repository (for example
+`certs="certificate_info.sh"`), dashmotd lists the removed section(s) and asks
+whether to remove those references from the config. Choosing yes deletes the
+section-map line, clears its cells in `LAYOUT`, and drops the key from
+`LIVE_SECTIONS`; unrelated config is preserved. Choose no to keep the config
+untouched. For automation, force the choice with
+`DASHMOTD_RETIRED_SECTIONS_ACTION=keep` or
+`DASHMOTD_RETIRED_SECTIONS_ACTION=remove`; without a TTY the default is keep.
+
 If you still have an old `PUBLIC_IP_URL`, set it to `https://api64.ipify.org/` so
 dual-stack hosts can resolve both families (`ipv6 / ipv4`). A leftover
 `PUBLIC_IP_V4_URL` line in site config is ignored. `COLUMNS` was renamed to
 `GRID_COLUMNS`; an old `COLUMNS=2` line is ignored and the grid falls back to
 2 columns. A leftover `certs` cell or `CERT_TARGETS` line is unused after
-`certificate_info.sh` is removed; delete them from a kept site config so the
-grid has no empty slot.
+`certificate_info.sh` is removed. On update, dashmotd detects config references
+to removed section scripts and asks whether to clean them from the site config
+(see [Installation](installation.md)); you can also delete them manually from a
+kept site config so the grid has no empty slot.
 
 ### Options
 
@@ -98,6 +110,7 @@ grid has no empty slot.
 | `DASHMOTD_REF` | Branch or tag (default `main`) |
 | `DASHMOTD_TARBALL` | Local path or URL of a `.tar.gz` (skips GitHub) |
 | `DASHMOTD_CONFIG_ACTION` | `keep` or `replace` — skip the config conflict prompt |
+| `DASHMOTD_RETIRED_SECTIONS_ACTION` | `keep` or `remove` — skip the prompt for config references to removed section scripts |
 
 ## Uninstall
 

@@ -21,7 +21,9 @@ Render (every login / interactive shell):
 - **Collect path** (hourly + 2 min after boot): systemd oneshot runs
   `dashmotd-collect` as root. It gathers only non-live LAYOUT cells (network,
   disks, packages, lastupdate) into `cache/sections/` and stamps
-  `cache/last_update`. Live keys are skipped. Slow lookups (public IP,
+  `cache/last_update`. A section that has nothing to report (for example
+  `disks` on a host with no usable SMART telemetry) is cached empty and its
+  cell renders blank. Live keys are skipped. Slow lookups (public IP,
   packages) may also keep their own files under `cache/` (public IP for the
   current day, package counts for the current hour). `dashmotd-collect --force`
   bypasses those inner caches and queries them again.

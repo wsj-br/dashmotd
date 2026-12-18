@@ -254,7 +254,6 @@ expected_titles=(
     "system info:"
     "network:"
     "partitions usage:"
-    "disks health:"
     "packages:"
     "containers:"
     "last update:"
@@ -266,6 +265,19 @@ for title in "${expected_titles[@]}"; do
         fail "output missing '$title'"
     fi
 done
+
+# disks health is omitted entirely when no disk exposes usable SMART telemetry
+if grep -Fq "disks health:" "$TEST_CACHE/sections/disks" 2>/dev/null; then
+    if grep -Fq "disks health:" "$render_log"; then
+        pass "output contains 'disks health:' (SMART data available)"
+    else
+        fail "output missing 'disks health:' despite collected SMART data"
+    fi
+elif [[ -s "$TEST_CACHE/sections/disks" ]]; then
+    fail "disks section has unexpected non-empty output without title"
+else
+    pass "disks health omitted when no SMART telemetry is available"
+fi
 
 # Two-column smoke: network should appear on the same line region as system info
 if grep -E 'system info:.*network:' "$render_log" >/dev/null; then
@@ -319,7 +331,12 @@ for script in "$ROOT"/sections/*.sh; do
     if (( rc == 0 )) && [[ -s "$out" ]]; then
         pass "section $name (rc=0, $(wc -l <"$out") lines)"
     elif (( rc == 0 )); then
-        fail "section $name produced empty output"
+        # disks health is intentionally empty when no disk exposes SMART data
+        if [[ "$name" == "disk_info.sh" ]]; then
+            pass "section $name omitted (no usable SMART telemetry)"
+        else
+            fail "section $name produced empty output"
+        fi
     else
         # disks/packages may need root; treat permission-ish failures as soft notes
         if [[ "$name" == "disk_info.sh" || "$name" == "packages_info.sh" ]] && [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
@@ -1072,6 +1089,134 @@ else
 fi
 
 rm -rf "$CFG_FIXTURE"
+
+section "site_config.sh retired sections"
+RETIRED_FIXTURE="$(mktemp -d "${TMPDIR:-/tmp}/dashmotd-retired.XXXXXX")"
+mkdir -p "$RETIRED_FIXTURE/src/sections" "$RETIRED_FIXTURE/prefix-keep" "$RETIRED_FIXTURE/prefix-remove"
+: > "$RETIRED_FIXTURE/src/sections/system_info.sh"
+: > "$RETIRED_FIXTURE/src/sections/last_update.sh"
+
+cat > "$RETIRED_FIXTURE/site-config" <<'EOF'
+# site config
+LAYOUT="
+sysinfo    | certs
+packages   | lastupdate
+"
+sysinfo="system_info.sh"
+certs="certificate_info.sh"
+lastupdate="last_update.sh"
+LIVE_SECTIONS="sysinfo certs packages"
+CUSTOM_OPTION="keep-me"
+EOF
+cp "$RETIRED_FIXTURE/site-config" "$RETIRED_FIXTURE/prefix-keep/config"
+cp "$RETIRED_FIXTURE/site-config" "$RETIRED_FIXTURE/prefix-remove/config"
+
+refs="$(dashmotd_config_retired_section_refs "$RETIRED_FIXTURE/prefix-keep/config" "$RETIRED_FIXTURE/src")"
+if [[ "$refs" == *$'certs\tcertificate_info.sh'* ]]; then
+    pass "retired section reference detected from config"
+else
+    fail "retired section reference mismatch: '$refs'"
+fi
+
+# keep: config untouched, key recorded as kept
+DASHMOTD_RETIRED_SECTIONS_ACTION=keep dashmotd_process_retired_sections \
+    "$RETIRED_FIXTURE/prefix-keep/config" "$RETIRED_FIXTURE/src"
+if cmp -s "$RETIRED_FIXTURE/prefix-keep/config" "$RETIRED_FIXTURE/site-config" \
+    && [[ "$DASHMOTD_RETIRED_SECTION_KEYS_KEPT" == "certs" ]] \
+    && [[ -z "$DASHMOTD_RETIRED_SECTION_KEYS_REMOVED" ]]
+then
+    pass "retired sections kept when action=keep"
+else
+    fail "retired sections keep action damaged config or globals"
+fi
+
+# remove: section map line dropped, LAYOUT cell cleared, LIVE_SECTIONS cleaned
+DASHMOTD_RETIRED_SECTIONS_ACTION=remove dashmotd_process_retired_sections \
+    "$RETIRED_FIXTURE/prefix-remove/config" "$RETIRED_FIXTURE/src"
+cleaned="$RETIRED_FIXTURE/prefix-remove/config"
+if ! grep -Eq '^certs=' "$cleaned" \
+    && grep -Fq 'sysinfo="system_info.sh"' "$cleaned" \
+    && grep -Fq 'CUSTOM_OPTION="keep-me"' "$cleaned" \
+    && grep -Fq 'packages   | lastupdate' "$cleaned" \
+    && grep -Eq '^sysinfo[[:space:]]*\|[[:space:]]*$' <(sed -n '/^LAYOUT="$/,/^"$/{p;}' "$cleaned" | sed -n '2p') \
+    && grep -Fq 'LIVE_SECTIONS="sysinfo packages"' "$cleaned" \
+    && [[ "$DASHMOTD_RETIRED_SECTION_KEYS_REMOVED" == "certs" ]] \
+    && [[ "$DASHMOTD_RETIRED_SECTION_SCRIPTS" == "certificate_info.sh" ]]
+then
+    pass "retired sections removed from config when action=remove"
+else
+    fail "retired section cleanup did not update config correctly: $(tr '\n' '|' < "$cleaned")"
+fi
+
+# No retired references -> no keys recorded
+fresh_cfg="$RETIRED_FIXTURE/fresh-config"
+printf 'sysinfo="system_info.sh"\nLAYOUT="\nsysinfo |\n"\n' > "$fresh_cfg"
+DASHMOTD_RETIRED_SECTIONS_ACTION=remove dashmotd_process_retired_sections \
+    "$fresh_cfg" "$RETIRED_FIXTURE/src"
+if [[ -z "$DASHMOTD_RETIRED_SECTION_KEYS_ALL" ]] \
+    && [[ -z "$DASHMOTD_RETIRED_SECTION_SCRIPTS" ]]
+then
+    pass "no retired references leaves config untouched"
+else
+    fail "unexpected retired section state for fresh config"
+fi
+rm -rf "$RETIRED_FIXTURE"
+
+# --- 12. disks health omission ------------------------------------------------
+section "disks health omission without SMART telemetry"
+disk_bin="$TEST_CACHE/diskbin"
+mkdir -p "$disk_bin"
+cat > "$disk_bin/lsblk" <<'EOF'
+#!/bin/sh
+printf '%s\n' /dev/sda
+EOF
+cat > "$disk_bin/smartctl" <<'EOF'
+#!/bin/sh
+cat <<'SMART'
+SMART Health Status: OK
+Current Drive Temperature: 0 C
+Drive Trip Temperature: 0 C
+SMART
+EOF
+chmod +x "$disk_bin/lsblk" "$disk_bin/smartctl"
+set +e
+PATH="$disk_bin:$PATH" "$ROOT/sections/disk_info.sh" \
+    >"$TEST_CACHE/disks-none.out" 2>"$TEST_CACHE/disks-none.err"
+disk_none_rc=$?
+set -e
+if [[ "$disk_none_rc" -eq 0 && ! -s "$TEST_CACHE/disks-none.out" ]]; then
+    pass "disks health is omitted entirely when smartctl reports only health"
+else
+    fail "disks health emitted output without SMART metrics (rc=$disk_none_rc out=$(tr '\n' ' ' <"$TEST_CACHE/disks-none.out"))"
+fi
+
+cat > "$disk_bin/smartctl" <<'EOF'
+#!/bin/sh
+cat <<'SMART'
+SMART overall-health self-assessment test result: PASSED
+Temperature:                        38 Celsius
+Available Spare:                    100%
+Power Cycles:                       93
+Power On Hours:                     1286
+SMART
+EOF
+chmod +x "$disk_bin/smartctl"
+set +e
+PATH="$disk_bin:$PATH" "$ROOT/sections/disk_info.sh" \
+    >"$TEST_CACHE/disks-full.out" 2>"$TEST_CACHE/disks-full.err"
+disk_full_rc=$?
+set -e
+disk_full_plain="$(sed 's/\x1b\[[0-9;]*m//g' "$TEST_CACHE/disks-full.out")"
+if [[ "$disk_full_rc" -eq 0 ]] \
+    && grep -Fq 'disks health:' <<<"$disk_full_plain" \
+    && grep -Fq 'sda' <<<"$disk_full_plain" \
+    && grep -Fq '38°C' <<<"$disk_full_plain" \
+    && grep -Fq '100%' <<<"$disk_full_plain"
+then
+    pass "disks health renders when SMART metrics are present"
+else
+    fail "disks health failed to render with SMART metrics (rc=$disk_full_rc out=$(tr '\n' ' ' <<<"$disk_full_plain"))"
+fi
 
 # --- summary -----------------------------------------------------------------
 section "summary"

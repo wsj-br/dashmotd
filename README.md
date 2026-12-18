@@ -93,7 +93,7 @@ sudo /opt/dashmotd/bin/dashmotd-collect --force
 | `sysinfo` | `system_info.sh` | live | Kernel, tasks, CPU %, 15-min load, memory %, temperature, uptime, users, 1m/5m load |
 | `network` | `network_info.sh` | collect | Public IP (IPv6 + IPv4 when dual-stack; daily cache) and every private IPv4 on the default-route interface |
 | `partitions` | `partition_info.sh` | live | Local disk usage from `df -h` (e.g. `66%  /  304G free of 917G`); FUSE and special filesystems are omitted |
-| `disks` | `disk_info.sh` | collect | SMART power-on / temp / cycles / spare (`smartctl`) |
+| `disks` | `disk_info.sh` | collect | SMART power-on / temp / cycles / spare (`smartctl`); omitted when no disk exposes usable SMART telemetry |
 | `packages` | `packages_info.sh` | collect | Upgradable count via apt/dnf/yum/pacman/zypper + reboot flag |
 | `docker` | `docker_info.sh` | live | Container names and running/stopped marks |
 | `lastupdate` | `last_update.sh` | collect | When `dashmotd-collect` last refreshed cached data |

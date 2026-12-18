@@ -36,7 +36,11 @@ DOCKER_FILTER="watchtower-runnow"
 
 To add a section: drop a script in `sections/`, map it in the sections block, and put its key in `LAYOUT`. Put the key in `LIVE_SECTIONS` if it should be sampled at every login; otherwise the collector will cache it. To swap an implementation, change only the mapped filename.
 
-If you kept a site config from before certificates were removed, delete the `certs` cell (and any `CERT_TARGETS` line) from `/opt/dashmotd/config` so the grid does not leave an empty slot.
+If you kept a site config from before certificates were removed, update detects
+the leftover `certs` / `certificate_info.sh` reference and asks whether to
+remove it (along with the `certs` cell in `LAYOUT` and any `LIVE_SECTIONS`
+entry) from `/opt/dashmotd/config`. You can also delete the `certs` cell (and
+any `CERT_TARGETS` line) manually so the grid does not leave an empty slot.
 
 After editing collected sections, re-collect:
 

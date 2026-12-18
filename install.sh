@@ -9,6 +9,8 @@
 #   DASHMOTD_REF      git ref / branch / tag for tarball (default: main)
 #   DASHMOTD_TARBALL  local .tar.gz path or URL (overrides DASHMOTD_REPO)
 #   DASHMOTD_CONFIG_ACTION  keep|replace — force site-config conflict choice (default: prompt / keep)
+#   DASHMOTD_RETIRED_SECTIONS_ACTION  keep|remove — force handling of config
+#                                     references to removed section scripts
 #
 # Copyright (c) 2026 Waldemar Scudeller Junior.  Licensed under MIT License
 
@@ -43,6 +45,9 @@ Environment:
   DASHMOTD_REF            Branch/tag/ref for the tarball (default: main)
   DASHMOTD_TARBALL        Local path or URL of a release tarball (overrides repo)
   DASHMOTD_CONFIG_ACTION  keep|replace — force config conflict choice (skip prompt)
+  DASHMOTD_RETIRED_SECTIONS_ACTION
+                          keep|remove — force handling of config references
+                          to section scripts removed from the repository
 EOF
 }
 
@@ -68,7 +73,7 @@ if [[ "${EUID:-$(id -u)}" -ne 0 ]]; then
     fi
     extra_args=()
     (( ! SHOW_STATIC )) && extra_args+=(--no-static-motd)
-    exec sudo --preserve-env=DASHMOTD_REPO,DASHMOTD_REF,DASHMOTD_TARBALL,DASHMOTD_CONFIG_ACTION,SUDO_USER \
+    exec sudo --preserve-env=DASHMOTD_REPO,DASHMOTD_REF,DASHMOTD_TARBALL,DASHMOTD_CONFIG_ACTION,DASHMOTD_RETIRED_SECTIONS_ACTION,SUDO_USER \
         bash "$self" "${extra_args[@]}"
 fi
 
@@ -197,6 +202,9 @@ mkdir -p "$PREFIX"/{bin,lib,sections,cache,update-motd.d,systemd,share/figlet}
 # shellcheck source=/dev/null
 source "$SRC/lib/site_config.sh"
 dashmotd_install_site_config "$SRC/config" "$PREFIX"
+# Kept site config may reference section scripts removed upstream; ask whether
+# to drop those references (or honor DASHMOTD_RETIRED_SECTIONS_ACTION).
+dashmotd_process_retired_sections "$PREFIX/config" "$SRC"
 install -m 0644 "$SRC/LICENSE" "$PREFIX/LICENSE" 2>/dev/null || true
 install -m 0644 "$SRC/README.md" "$PREFIX/README.md" 2>/dev/null || true
 if [[ -d "$SRC/docs" ]]; then
@@ -211,6 +219,16 @@ if [[ -d "$SRC/share/figlet" ]]; then
     install -m 0644 "$SRC"/share/figlet/* "$PREFIX/share/figlet/"
 fi
 install -m 0755 "$SRC"/sections/* "$PREFIX/sections/"
+# If the kept config referenced section scripts removed upstream, drop those
+# retired scripts and their collected caches from the prefix.
+for retired in ${DASHMOTD_RETIRED_SECTION_SCRIPTS:-}; do
+    rm -f "$PREFIX/sections/$retired"
+done
+if [[ -n "${DASHMOTD_RETIRED_SECTION_KEYS_ALL:-}" ]]; then
+    for key in $DASHMOTD_RETIRED_SECTION_KEYS_ALL; do
+        rm -f "$PREFIX/cache/sections/$key"
+    done
+fi
 install -m 0644 "$SRC/systemd/dashmotd.service" "$PREFIX/systemd/dashmotd.service"
 install -m 0644 "$SRC/systemd/dashmotd.timer" "$PREFIX/systemd/dashmotd.timer"
 install -m 0755 "$SRC/install.sh" "$PREFIX/install.sh"

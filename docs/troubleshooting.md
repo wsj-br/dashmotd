@@ -76,7 +76,8 @@ Sections fall into two execution categories:
 If a collected section is empty:
 1. **Privileges:** `smartctl` requires root privileges to query disk health. The hourly systemd service runs as root to generate these caches safely.
 2. **Missing utilities:** ensure required tools are installed (e.g., `smartmontools`, `curl`).
-3. **Manual cache refresh:** trigger a manual collect run to inspect errors:
+3. **No SMART telemetry:** the `disks health` section is omitted entirely when no disk exposes usable SMART metrics (for example virtual block volumes that only report a health status, or unknown USB bridges). On such hosts the cell is intentionally blank.
+4. **Manual cache refresh:** trigger a manual collect run to inspect errors:
    ```bash
    sudo systemctl start dashmotd.service
    # or
@@ -100,7 +101,9 @@ If a collected section is empty:
 ## Disk health (`smartctl`) needs root
 
 Disk health (`smartctl`) needs root to read SMART attributes.
-Disks with no usable SMART data (e.g. unknown USB bridges) are omitted from
-the list. A non-root `./test.sh` still passes, but the disks section may be
-empty until collect has run as root. Use `sudo ./test.sh` for a full preview,
-or rely on the installed systemd unit which runs `dashmotd-collect` as root.
+Disks with no usable SMART data (e.g. unknown USB bridges, or virtual volumes
+that only report a health status without any attributes) are omitted from the
+list, and the section itself is omitted when no disk has usable telemetry. A
+non-root `./test.sh` still passes, then the disks section is empty until
+collect has run as root. Use `sudo ./test.sh` for a full preview, or rely on
+the installed systemd unit which runs `dashmotd-collect` as root.

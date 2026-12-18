@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # Section: disks health (SMART attributes)
+# Omitted entirely when no disk exposes usable SMART telemetry (e.g. virtual
+# block volumes or unknown USB bridges), so hosts without SMART monitoring do
+# not show an empty/placeholder section.
 #
 # Copyright (c) 2026 Waldemar Scudeller Junior.  Licensed under MIT License
 
@@ -8,13 +11,10 @@ set -euo pipefail
 source "$(cd "$(dirname "$0")/.." && pwd)/lib/common.sh"
 
 if ! command -v smartctl >/dev/null 2>&1; then
-    echo
-    echo "${bold}disks health:${reset}"
-    echo '  smartctl not available'
     exit 0
 fi
 
-out=" |Pwr|Temp|Cycl|Spare"$'\n'
+rows=""
 
 while read -r disk; do
     [[ -z "$disk" ]] && continue
@@ -61,8 +61,10 @@ while read -r disk; do
         healthy=1
     fi
 
-    # Omit disks with no usable SMART data (e.g. unknown USB bridges).
-    if (( ! healthy )) && [[ -z "$age_h" && -z "$temp" && -z "$cycle" && -z "$spare" ]]; then
+    # Omit disks with no usable SMART telemetry (virtual volumes may report a
+    # health status only, unknown USB bridges nothing at all). Health status
+    # alone is not monitoring data; require at least one metric.
+    if [[ -z "$age_h" && -z "$temp" && -z "$cycle" && -z "$spare" ]]; then
         rm -f "$smart_tmp"
         continue
     fi
@@ -95,10 +97,13 @@ while read -r disk; do
         state="${bred}x${reset}"
     fi
 
-    out+="${state} ${base}|${age}|${temp}|${cycle}|${spare}"$'\n'
+    rows+="${state} ${base}|${age}|${temp}|${cycle}|${spare}"$'\n'
     rm -f "$smart_tmp"
 done < <(lsblk -dpno KNAME 2>/dev/null)
 
+# Omit the section entirely when no disk has usable SMART telemetry.
+[[ -z "$rows" ]] && exit 0
+
 echo
 echo "${bold}disks health:${reset}"
-printf '%s' "$out" | dashmotd_column '|' | indent
+printf '%s\n%s' ' |Pwr|Temp|Cycl|Spare' "$rows" | dashmotd_column '|' | indent
